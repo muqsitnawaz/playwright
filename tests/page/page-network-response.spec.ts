@@ -431,6 +431,27 @@ it('NE-051 should return body for image with evicted body', {
   expect(body.toString('base64')).toBe(imageBase64);
 });
 
+it('NE-151 should return body larger than the default inspector cache limit', {
+  annotation: { type: 'issue', description: 'https://github.com/microsoft/playwright/issues/13449' },
+}, async ({ page, server, browserName }) => {
+  it.fixme(browserName === 'firefox', 'juggler keeps at most 10MB per response body');
+  // Chromium keeps at most 20MB per resource (base64 for binary) by default and evicts the rest.
+  const size = 24 * 1024 * 1024;
+  server.setRoute('/big.bin', (req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': String(size) });
+    res.end(Buffer.alloc(size, 'a'));
+  });
+  await page.goto(server.EMPTY_PAGE);
+  const [response] = await Promise.all([
+    page.waitForResponse('**/big.bin'),
+    page.evaluate(() => fetch('/big.bin').then(r => r.arrayBuffer()).then(b => b.byteLength)),
+  ]);
+  const body = await response.body();
+  expect(body.length).toBe(size);
+  expect(body[0]).toBe('a'.charCodeAt(0));
+  expect(body[size - 1]).toBe('a'.charCodeAt(0));
+});
+
 it('NE-145 should return source for a module script loaded from cache', {
   annotation: { type: 'issue', description: 'https://github.com/microsoft/playwright/issues/43991' },
 }, async ({ page, server }) => {
