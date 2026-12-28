@@ -35,6 +35,8 @@ import type { CRPage } from './crPage';
 import type { CRServiceWorker } from './crServiceWorker';
 
 
+const kNetworkBufferSize = 200 * 1000 * 1000;
+
 type SessionInfo = {
   session: CRSession;
   isMain?: boolean;
@@ -91,7 +93,13 @@ export class CRNetworkManager {
     ];
     this._sessions.set(session, sessionInfo);
     await Promise.all([
-      session.send('Network.enable'),
+      session.send('Network.enable', {
+        // Chromium keeps at most 20MB per response body (5MB on Android) and evicts larger ones
+        // from the inspector cache, so response.body() fails for them. Let a single body use the
+        // whole buffer, which is the Chromium desktop default size.
+        maxTotalBufferSize: kNetworkBufferSize,
+        maxResourceBufferSize: kNetworkBufferSize,
+      }),
       this._updateProtocolRequestInterceptionForSession(sessionInfo, true /* initial */),
       this._setOfflineForSession(sessionInfo, true /* initial */),
       this._setExtraHTTPHeadersForSession(sessionInfo, true /* initial */),
